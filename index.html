@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BIDMC Cytogenetics Lab Development â Gantt Chart</title>
+<style>
+  :root {
+    --bg: #f8f9fb;
+    --card: #ffffff;
+    --border: #e2e6ea;
+    --text: #1a1d21;
+    --muted: #6b7280;
+    --accent: #1e40af;
+    --fish: #2563eb;
+    --fish-light: #93bbfd;
+    --karyo: #7c3aed;
+    --karyo-light: #c4b5fd;
+    --micro: #0891b2;
+    --micro-light: #a5f3fc;
+    --hire: #059669;
+    --hire-light: #6ee7b7;
+    --space: #d97706;
+    --space-light: #fde68a;
+    --milestone: #dc2626;
+    --approved: #16a34a;
+    --today: #ef4444;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background:var(--bg); color:var(--text); }
+
+  .header {
+    background: linear-gradient(135deg, #1e3a5f 0%, #1e40af 100%);
+    color: white; padding: 28px 40px;
+  }
+  .header h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+  .header p { font-size: 13px; opacity: 0.8; margin-top: 4px; }
+
+  .controls {
+    display: flex; gap: 10px; padding: 16px 40px; background: var(--card);
+    border-bottom: 1px solid var(--border); flex-wrap: wrap; align-items: center;
+  }
+  .controls label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .controls button {
+    padding: 6px 14px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--card); font-size: 13px; cursor: pointer; transition: all 0.15s;
+  }
+  .controls button:hover { background: #f1f5f9; }
+  .controls button.active { background: var(--accent); color: white; border-color: var(--accent); }
+
+  .legend {
+    display: flex; gap: 18px; padding: 12px 40px; background: var(--card);
+    border-bottom: 1px solid var(--border); flex-wrap: wrap;
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .legend-swatch { width: 14px; height: 14px; border-radius: 3px; }
+
+  .gantt-container {
+    padding: 20px 40px; overflow-x: auto;
+  }
+  .gantt-wrapper {
+    display: flex; min-width: 1200px;
+  }
+
+  .task-labels {
+    flex: 0 0 280px; border-right: 2px solid var(--border); padding-right: 12px;
+  }
+  .task-labels .month-header { height: 28px; }
+  .task-labels .year-header { height: 24px; }
+  .task-labels .section-header {
+    height: 32px; display: flex; align-items: center;
+    font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.8px; color: var(--accent); padding-top: 8px;
+  }
+  .task-labels .task-row {
+    height: 32px; display: flex; align-items: center;
+    font-size: 12px; color: var(--text); white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; padding-left: 8px;
+  }
+
+  .timeline {
+    flex: 1; position: relative;
+  }
+  .timeline-header { display: flex; }
+  .year-row { display: flex; }
+  .year-cell {
+    text-align: center; font-size: 12px; font-weight: 700;
+    height: 24px; line-height: 24px; background: #f1f5f9;
+    border-bottom: 1px solid var(--border); border-right: 1px solid var(--border);
+    color: var(--accent);
+  }
+  .month-row { display: flex; }
+  .month-cell {
+    text-align: center; font-size: 10px; font-weight: 600;
+    height: 28px; line-height: 28px; background: #fafbfc;
+    border-bottom: 2px solid var(--border); border-right: 1px solid #eee;
+    color: var(--muted);
+  }
+
+  .timeline-body { position: relative; }
+  .section-spacer { height: 32px; }
+  .task-timeline-row {
+    height: 32px; display: flex; position: relative;
+    border-bottom: 1px solid #f3f4f6;
+  }
+  .grid-cell {
+    border-right: 1px solid #f3f4f6; height: 100%;
+  }
+
+  .bar {
+    position: absolute; height: 20px; top: 6px; border-radius: 4px;
+    opacity: 0.9; transition: opacity 0.15s;
+    cursor: pointer; z-index: 2;
+    display: flex; align-items: center; overflow: hidden;
+  }
+  .bar:hover { opacity: 1; transform: scaleY(1.15); }
+  .bar-label {
+    font-size: 9px; font-weight: 600; color: #fff;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    padding: 0 5px; line-height: 20px; text-shadow: 0 1px 2px rgba(0,0,0,0.4);
+    pointer-events: none;
+  }
+  /* Ensure light-colored bars get dark text */
+  .bar.light-bar .bar-label {
+    color: #1e293b; text-shadow: none;
+  }
+
+  .today-line {
+    position: absolute; top: 0; bottom: 0; width: 2px;
+    background: var(--today); z-index: 10; pointer-events: none;
+  }
+  .today-label {
+    position: absolute; top: -22px; transform: translateX(-50%);
+    background: var(--today); color: white; font-size: 9px;
+    padding: 2px 6px; border-radius: 3px; white-space: nowrap; z-index: 11;
+  }
+
+  .milestone-diamond {
+    position: absolute; width: 14px; height: 14px; top: 9px;
+    background: var(--milestone); transform: rotate(45deg);
+    border-radius: 2px; z-index: 3; cursor: pointer;
+  }
+  .milestone-diamond:hover { transform: rotate(45deg) scale(1.2); }
+
+  .tooltip {
+    display: none; position: fixed; background: #1e293b; color: white;
+    padding: 8px 12px; border-radius: 6px; font-size: 11px;
+    z-index: 100; pointer-events: none; max-width: 280px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  }
+  .tooltip.show { display: block; }
+
+  .summary-cards {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px; padding: 20px 40px;
+  }
+  .summary-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 16px; text-align: center;
+  }
+  .summary-card .num { font-size: 28px; font-weight: 700; color: var(--accent); }
+  .summary-card .label { font-size: 11px; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>BIDMC Cytogenetics Laboratory Development Timeline</h1>
+  <p>DFCI Cancer Collaboration Transition &mdash; Waves 1â3 (Oct 2025 â Dec 2028)</p>
+</div>
+
+<div class="summary-cards">
+  <div class="summary-card"><div class="num">3</div><div class="label">Transition Waves</div></div>
+  <div class="summary-card"><div class="num">39</div><div class="label">Months Total</div></div>
+  <div class="summary-card"><div class="num">27</div><div class="label">Total FTEs Needed</div></div>
+  <div class="summary-card"><div class="num">6,150</div><div class="label">Sq Ft Target</div></div>
+  <div class="summary-card"><div class="num">64K</div><div class="label">2031 Test Volume</div></div>
+</div>
+
+<div class="controls">
+  <label>Filter:</label>
+  <button class="active" data-filter="all">All</button>
+  <button data-filter="wave1">Wave 1</button>
+  <button data-filter="wave2">Wave 2</button>
+  <button data-filter="wave3">Wave 3</button>
+  <button data-filter="milestones">Milestones</button>
+</div>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-swatch" style="background:var(--fish)"></div>FISH Equipment & Validation</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:var(--karyo)"></div>Karyotype Equipment & Validation</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:var(--micro)"></div>Microarray Equipment & Validation</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:var(--hire)"></div>Hiring & Staffing</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:var(--space)"></div>Space Expansion</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:var(--milestone);transform:rotate(45deg);width:10px;height:10px;border-radius:2px"></div>Key Milestone</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:var(--approved);transform:rotate(45deg);width:10px;height:10px;border-radius:2px"></div>CRC Approved</div>
+</div>
+
+<div class="gantt-container">
+  <div class="gantt-wrapper" id="ganttWrapper"></div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+const MONTHS = ['Oct','Nov','Dec','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec',
+  'Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec',
+  'Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const YEARS_START = [0,3,15,27]; // index where each year starts
+const YEAR_LABELS = ['2025','2026','2027','2028'];
+const YEAR_SPANS = [3,12,12,12];
+const TOTAL_MONTHS = 39;
+const COL_W = 42;
+const LABEL_W = 280;
+
+// Month index: 0=Oct2025, 1=Nov2025, 2=Dec2025, 3=Jan2026 ... 14=Dec2026, 15=Jan2027...26=Dec2027, 27=Jan2028...38=Dec2028
+
+const SECTIONS = [
+  {
+    title: 'WAVE 1 â Thoracic & Pulmonology',
+    wave: 'wave1',
+    tasks: [
+      { name: 'FISH Equipment Delivery', start: 3, end: 5, color: 'var(--fish)', cat: 'fish', tip: 'â CRC APPROVED â MetaSystems FISH scanner, 1 unit, Q2 FY26 (JanâMar 2026)' },
+      { name: 'FISH Automation Validation', start: 5, end: 11, color: 'var(--fish-light)', cat: 'fish', tip: 'â Equipment approved â Validate automated FISH scanning workflow (MarâSep 2026)' },
+      { name: 'Karyotype Equipment Delivery', start: 4, end: 6, color: 'var(--karyo)', cat: 'karyo', tip: 'Hanabi harvesters, stainers, Zeiss scopes (FebâApr 2026)' },
+      { name: 'Karyotype Validation', start: 6, end: 11, color: 'var(--karyo-light)', cat: 'karyo', tip: 'IKAROS software & karyogram validation (AprâSep 2026)' },
+      { name: 'Microarray Equipment Delivery', start: 5, end: 7, color: 'var(--micro)', cat: 'micro', tip: 'Promega Maxwell, FS450, GCS3000 scanner (MarâMay 2026)' },
+      { name: 'Microarray Validation', start: 7, end: 13, color: 'var(--micro-light)', cat: 'micro', tip: 'CytoScan platform validation (MayâNov 2026)' },
+      { name: 'Lab Director Hires (2)', start: 1, end: 7, color: 'var(--hire)', cat: 'hire', tip: '1 director Nov 2025, 1 director May 2026' },
+      { name: 'Validation Techs (3)', start: 3, end: 5, color: 'var(--hire-light)', cat: 'hire', tip: '2 techs Jan 2026, 1 tech Mar 2026' },
+      { name: 'Technologist Hires (7)', start: 6, end: 14, color: 'var(--hire)', cat: 'hire', tip: 'â CRC APPROVED 6.3 FTE â PATH_47: 5.0 FTE Apr 2026, PATH_48: 1.3 FTE Jun 2026' },
+      { name: 'Lead Tech / SOP Writers (3)', start: 2, end: 11, color: 'var(--hire-light)', cat: 'hire', tip: '1 Dec 2025, 2 Sep 2026' },
+      { name: 'Supervisors & Mgr Hires', start: 13, end: 14, color: 'var(--hire)', cat: 'hire', tip: '2 supervisors + 1 manager (NovâDec 2026)' },
+      { name: 'Space Expansion Phase 1', start: 8, end: 14, color: 'var(--space)', cat: 'space', tip: 'Initial wet lab & storage expansion (JunâDec 2026)' },
+    ]
+  },
+  {
+    title: 'WAVE 2 â Heme, Neuro, BST, Derm',
+    wave: 'wave2',
+    tasks: [
+      { name: 'FISH Equipment Delivery', start: 15, end: 17, color: 'var(--fish)', cat: 'fish', tip: 'Additional FISH scanners for Wave 2 volumes (JanâMar 2027)' },
+      { name: 'FISH Validation', start: 17, end: 22, color: 'var(--fish-light)', cat: 'fish', tip: 'FISH probe panel expansion & validation (MarâAug 2027)' },
+      { name: 'Karyotype Equipment Delivery', start: 16, end: 18, color: 'var(--karyo)', cat: 'karyo', tip: 'Additional harvester & scope capacity (FebâApr 2027)' },
+      { name: 'Karyotype Validation', start: 18, end: 23, color: 'var(--karyo-light)', cat: 'karyo', tip: 'Expanded karyotype analysis validation (AprâSep 2027)' },
+      { name: 'Microarray Equipment Delivery', start: 17, end: 19, color: 'var(--micro)', cat: 'micro', tip: 'Second Promega Maxwell & FS450 (MarâMay 2027)' },
+      { name: 'Microarray Validation', start: 19, end: 25, color: 'var(--micro-light)', cat: 'micro', tip: 'Expanded microarray validation (MayâNov 2027)' },
+      { name: 'Lab Director Hires (3)', start: 15, end: 17, color: 'var(--hire)', cat: 'hire', tip: '3 lab directors hired Jan 2027' },
+      { name: 'Technologist Hires (6)', start: 15, end: 20, color: 'var(--hire-light)', cat: 'hire', tip: '4 techs Jan, 2 techs Jun 2027' },
+      { name: 'Histotech Hire', start: 16, end: 17, color: 'var(--hire)', cat: 'hire', tip: '1 histotechnologist Feb 2027' },
+      { name: 'Space Expansion Phase 2', start: 18, end: 26, color: 'var(--space)', cat: 'space', tip: 'Microscope bays, office buildout, break room (AprâDec 2027)' },
+    ]
+  },
+  {
+    title: 'WAVE 3 â Remaining Services',
+    wave: 'wave3',
+    tasks: [
+      { name: 'FISH Equipment Delivery', start: 27, end: 29, color: 'var(--fish)', cat: 'fish', tip: 'Final FISH capacity additions (JanâMar 2028)' },
+      { name: 'FISH Validation', start: 29, end: 34, color: 'var(--fish-light)', cat: 'fish', tip: 'Full probe menu validation (MarâAug 2028)' },
+      { name: 'Karyotype Equipment Delivery', start: 28, end: 30, color: 'var(--karyo)', cat: 'karyo', tip: 'Final karyotype instruments (FebâApr 2028)' },
+      { name: 'Karyotype Validation', start: 30, end: 35, color: 'var(--karyo-light)', cat: 'karyo', tip: 'Final karyotype validation (AprâSep 2028)' },
+      { name: 'Microarray Delivery & Validation', start: 29, end: 36, color: 'var(--micro)', cat: 'micro', tip: 'Final microarray buildout (MarâOct 2028)' },
+      { name: 'Final Staff Ramp', start: 27, end: 35, color: 'var(--hire)', cat: 'hire', tip: 'Remaining FTEs to reach 27 total techs' },
+      { name: 'Space Expansion Phase 3', start: 30, end: 38, color: 'var(--space)', cat: 'space', tip: 'Full 6,150 sq ft buildout complete (AprâDec 2028)' },
+    ]
+  },
+  {
+    title: 'KEY MILESTONES',
+    wave: 'milestones',
+    tasks: [
+      { name: 'Joint DFCI-BIDMC Cyto Meeting', milestone: 5, color: 'var(--milestone)', tip: 'March 12, 2026 â Finalize collaboration scope' },
+      { name: 'Kappes PP Presentation Due', milestone: 4, color: 'var(--milestone)', tip: 'Late Feb 2026 â Prep deck for March meeting' },
+      { name: 'FISH Tech Backfill Posted', milestone: 4, color: 'var(--milestone)', tip: 'Feb 2026 â COO-approved backfill posting' },
+      { name: 'MetaSystems Validation Tech Posted', milestone: 4, color: 'var(--milestone)', tip: 'Feb 2026 â New position for FISH automation' },
+      { name: 'MetaSystems FISH CRC Approved', milestone: 5, color: 'var(--approved)', tip: 'Mar 2026 â 1 MetaSystems FISH scanner approved, Q2 FY26 (Cancer Dx category)' },
+      { name: 'Cyto Tech FTEs CRC Approved (6.3)', milestone: 5, color: 'var(--approved)', tip: 'Mar 2026 â PATH_47: 5.0 FTE Apr 2026 + PATH_48: 1.3 FTE Jun 2026 (Cyto Tech A2490)' },
+      { name: 'Wave 1 Go-Live Target', milestone: 14, color: 'var(--milestone)', tip: 'Dec 2026 â Thoracic & Pulm cytogenetics live' },
+      { name: 'Wave 2 Go-Live Target', milestone: 26, color: 'var(--milestone)', tip: 'Dec 2027 â Heme, Neuro, BST, Derm live' },
+      { name: 'Wave 3 Go-Live / Full Integration', milestone: 38, color: 'var(--milestone)', tip: 'Dec 2028 â All services transitioned' },
+      { name: '64K Annual Volume Target', milestone: 38, color: 'var(--milestone)', tip: '2031 projection: 64,000 tests/year (at 10% annual growth)' },
+    ]
+  }
+];
+
+let activeFilter = 'all';
+const tooltip = document.getElementById('tooltip');
+
+function render() {
+  const wrapper = document.getElementById('ganttWrapper');
+  wrapper.innerHTML = '';
+
+  // Task labels column
+  const labelsDiv = document.createElement('div');
+  labelsDiv.className = 'task-labels';
+  // year header placeholder
+  const yph = document.createElement('div');
+  yph.className = 'year-header';
+  labelsDiv.appendChild(yph);
+  // month header placeholder
+  const mph = document.createElement('div');
+  mph.className = 'month-header';
+  labelsDiv.appendChild(mph);
+
+  // Timeline column
+  const timelineDiv = document.createElement('div');
+  timelineDiv.className = 'timeline';
+  timelineDiv.style.width = (TOTAL_MONTHS * COL_W) + 'px';
+
+  // Year row
+  const yearRow = document.createElement('div');
+  yearRow.className = 'year-row';
+  YEAR_LABELS.forEach((y, i) => {
+    const c = document.createElement('div');
+    c.className = 'year-cell';
+    c.style.width = (YEAR_SPANS[i] * COL_W) + 'px';
+    c.textContent = y;
+    yearRow.appendChild(c);
+  });
+  timelineDiv.appendChild(yearRow);
+
+  // Month row
+  const monthRow = document.createElement('div');
+  monthRow.className = 'month-row';
+  MONTHS.forEach(m => {
+    const c = document.createElement('div');
+    c.className = 'month-cell';
+    c.style.width = COL_W + 'px';
+    c.textContent = m;
+    monthRow.appendChild(c);
+  });
+  timelineDiv.appendChild(monthRow);
+
+  // Body
+  const body = document.createElement('div');
+  body.className = 'timeline-body';
+  body.style.position = 'relative';
+
+  SECTIONS.forEach(section => {
+    if (activeFilter !== 'all' && section.wave !== activeFilter) return;
+
+    // Section header
+    const sh = document.createElement('div');
+    sh.className = 'section-header';
+    sh.textContent = section.title;
+    labelsDiv.appendChild(sh);
+
+    const spacer = document.createElement('div');
+    spacer.className = 'section-spacer';
+    body.appendChild(spacer);
+
+    section.tasks.forEach(task => {
+      // Label
+      const lbl = document.createElement('div');
+      lbl.className = 'task-row';
+      lbl.textContent = task.name;
+      labelsDiv.appendChild(lbl);
+
+      // Timeline row
+      const row = document.createElement('div');
+      row.className = 'task-timeline-row';
+      for (let i = 0; i < TOTAL_MONTHS; i++) {
+        const gc = document.createElement('div');
+        gc.className = 'grid-cell';
+        gc.style.width = COL_W + 'px';
+        row.appendChild(gc);
+      }
+
+      if (task.milestone !== undefined) {
+        const diamond = document.createElement('div');
+        diamond.className = 'milestone-diamond';
+        diamond.style.left = (task.milestone * COL_W + COL_W/2 - 7) + 'px';
+        diamond.style.background = task.color;
+        diamond.dataset.tip = task.tip;
+        diamond.addEventListener('mouseenter', showTooltip);
+        diamond.addEventListener('mouseleave', hideTooltip);
+        row.appendChild(diamond);
+
+        // Milestone text label next to diamond
+        const mLabelColor = task.color === 'var(--approved)' ? '#16a34a' : '#dc2626';
+        const mLabel = document.createElement('div');
+        mLabel.style.cssText = 'position:absolute;top:8px;font-size:9px;font-weight:700;color:' + mLabelColor + ';white-space:nowrap;pointer-events:none;';
+        mLabel.style.left = (task.milestone * COL_W + COL_W/2 + 12) + 'px';
+        mLabel.textContent = task.name;
+        row.appendChild(mLabel);
+      } else {
+        const bar = document.createElement('div');
+        // Determine if this is a light-colored bar
+        const lightColors = ['var(--fish-light)','var(--karyo-light)','var(--micro-light)','var(--hire-light)','var(--space-light)'];
+        const isLight = lightColors.includes(task.color);
+        bar.className = 'bar' + (isLight ? ' light-bar' : '');
+        bar.style.left = (task.start * COL_W + 2) + 'px';
+        bar.style.width = ((task.end - task.start) * COL_W - 4) + 'px';
+        bar.style.background = task.color;
+        bar.dataset.tip = task.tip;
+        bar.addEventListener('mouseenter', showTooltip);
+        bar.addEventListener('mouseleave', hideTooltip);
+
+        // Add text label on the bar
+        const label = document.createElement('span');
+        label.className = 'bar-label';
+        label.textContent = task.name;
+        bar.appendChild(label);
+
+        row.appendChild(bar);
+      }
+
+      body.appendChild(row);
+    });
+  });
+
+  // Today line (March 2026 = index 5)
+  const todayIdx = 5;
+  const todayX = todayIdx * COL_W + COL_W * 0.35;
+  const todayLine = document.createElement('div');
+  todayLine.className = 'today-line';
+  todayLine.style.left = todayX + 'px';
+  const todayLbl = document.createElement('div');
+  todayLbl.className = 'today-label';
+  todayLbl.textContent = 'TODAY';
+  todayLbl.style.left = todayX + 'px';
+  body.appendChild(todayLine);
+  body.appendChild(todayLbl);
+
+  timelineDiv.appendChild(body);
+  wrapper.appendChild(labelsDiv);
+  wrapper.appendChild(timelineDiv);
+}
+
+function showTooltip(e) {
+  tooltip.textContent = e.target.dataset.tip;
+  tooltip.classList.add('show');
+  tooltip.style.left = (e.clientX + 12) + 'px';
+  tooltip.style.top = (e.clientY - 30) + 'px';
+}
+function hideTooltip() {
+  tooltip.classList.remove('show');
+}
+
+document.querySelectorAll('.controls button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.controls button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeFilter = btn.dataset.filter;
+    render();
+  });
+});
+
+render();
+</script>
+</body>
+</html>
